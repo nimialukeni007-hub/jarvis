@@ -107,6 +107,11 @@ header h1{text-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
 #app{background-size:cover;background-position:center}
 .dl{right:62px}
 @media (min-width:900px){#app{max-width:900px;margin:0 auto}}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.quick button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;padding:7px 4px;font-size:14px}
+.quick svg{width:16px;height:16px;flex:none;stroke:var(--c);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ib,.btn,#txt{border-radius:10px}
+@media (max-height:700px){.stage{height:28vh}}
+#ask{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(2,5,10,.85)}#ask.show{display:flex}#askD{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -123,7 +128,7 @@ header h1{text-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
   </section>
   <section id="log" aria-live="polite"></section>
   <footer class="dock">
-    <div class="quick"><button type="button" data-q="Lê os meus e-mails não lidos e resume.">✉ E-mails</button><button type="button" data-q="O que tenho na agenda hoje?">📅 Agenda</button><button type="button" data-q="Modo programador">⌨ Programar</button><button type="button" data-q="modo conversa">💬 Conversa</button><button type="button" data-img="1">🖼 Analisar imagem</button><button type="button" data-look="1">🎨 Aparência</button></div>
+    <div class="quick"><button type="button" data-q="Lê os meus e-mails não lidos e resume."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>E-mails</span></button><button type="button" data-q="O que tenho na agenda hoje?"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Agenda</span></button><button type="button" data-q="Modo programador"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span>Programar</span></button><button type="button" data-q="modo conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg><span>Conversa</span></button><button type="button" data-img="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg><span>Imagem</span></button><button type="button" data-look="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg><span>Aparência</span></button></div>
     <div id="chips"></div>
     <form id="f" autocomplete="off"><input id="txt" placeholder="Escreve ou diz «Jarvis»…" enterkeyhint="send"><button class="ib act" style="width:44px;height:44px" aria-label="Enviar"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button></form>
     <div class="tools">
@@ -154,6 +159,7 @@ header h1{text-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
   <div class="acts" style="margin-top:18px"><button class="btn" id="bGo" style="flex:1">TOCAR PARA ACORDAR O JARVIS</button></div>
   <p class="small">Ao tocar, o navegador pede o microfone. Escolhe «Permitir». Mantém o ecrã ligado e a página aberta para ele te ouvir sempre.</p>
 </div></div>
+<div id="ask" role="dialog" aria-modal="true"><div class="card"><h2 id="askT"></h2><p id="askD"></p><div class="acts"><button class="btn g" id="askN" type="button">Cancelar</button><button class="btn" id="askY" type="button">Permitir</button></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -187,21 +193,26 @@ function WhisperSR(){const me=this;let stream,ac,mr,timer,dead=false;
  this.start=async()=>{if(!cfg.keys.groq){cfg.listen=false;saveCfg();toast('Para me ouvir nesta app preciso da chave do Groq.',4000);return end()}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){me.onerror&&me.onerror({error:'not-allowed'});return end()}
   if(dead)return stream.getTracks().forEach(t=>t.stop());
-  ac=new AudioContext();await ac.resume();const an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(1024);
-  let last=0,began=0;me.onstart&&me.onstart();
-  timer=setInterval(()=>{an.getFloatTimeDomainData(buf);const vol=Math.sqrt(buf.reduce((a,x)=>a+x*x,0)/buf.length),now=Date.now(),talk=vol>.025&&ttsPending===0;
-   if(talk){last=now;if(!mr||mr.state==='inactive'){began=now;const chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);mr.onstop=()=>{if(!dead&&Date.now()-began>600)send(new Blob(chunks,{type:mr.mimeType}))};mr.start()}}
-   else if(mr&&mr.state==='recording'&&(now-last>900||now-began>20000))mr.stop()},100)};
- async function send(blob){try{const f=new FormData();f.append('file',blob,'fala.'+(/mp4/.test(blob.type)?'mp4':'webm'));f.append('model','whisper-large-v3-turbo');f.append('language',cfg.lang.slice(0,2));
-  const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+cfg.keys.groq},body:f});if(!r.ok)return;const t=(await r.json()).text;
-  if(t&&t.trim()&&!dead&&me.onresult){const res=[{transcript:t.trim()}];res.isFinal=true;me.onresult({resultIndex:0,results:[res]})}}catch(e){}}}
+  ac=new AudioContext();await ac.resume();if(dead)return;const an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(1024);
+  let last=0,began=0,voiced=0,tainted=false,noise=.01;me.onstart&&me.onstart();
+  timer=setInterval(()=>{an.getFloatTimeDomainData(buf);const vol=Math.sqrt(buf.reduce((a,x)=>a+x*x,0)/buf.length),now=Date.now(),on=mr&&mr.state==='recording';
+   if(ttsPending>0){tainted=true;if(on)mr.stop();return}
+   const talk=vol>Math.max(.04,noise*3);if(!talk&&!on)noise=noise*.95+vol*.05;
+   if(talk){last=now;voiced++;if(!on){began=now;voiced=1;tainted=false;const chunks=[];mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);mr.onstop=()=>{if(!dead&&!tainted&&voiced>=4)send(new Blob(chunks,{type:mr.mimeType}))};mr.start()}}
+   else if(on&&(now-last>900||now-began>20000))mr.stop()},100)};
+ async function send(blob){if(dead)return;try{const f=new FormData();f.append('file',blob,'fala.'+(/mp4/.test(blob.type)?'mp4':'webm'));f.append('model','whisper-large-v3-turbo');f.append('language',cfg.lang.slice(0,2));f.append('response_format','verbose_json');f.append('temperature','0');
+  const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{authorization:'Bearer '+cfg.keys.groq},body:f});
+  if(!r.ok){if(!dead)toast(r.status===429?'Limite de transcrição do Groq atingido. Escreve ou espera um pouco.':'Não consegui transcrever a voz (erro '+r.status+').',4000);return}
+  const j=await r.json();const t=(j.segments?j.segments.filter(x=>!(x.no_speech_prob>.5)).map(x=>x.text).join(''):j.text||'').trim();
+  if(t&&!hallucination(t)&&!dead&&me.onresult){const res=[{transcript:t}];res.isFinal=true;me.onresult({resultIndex:0,results:[res]})}}catch(e){if(!dead)toast('Sem ligação para transcrever a voz.',3000)}}}
+const hallucination=t=>/^(obrigad[oa]|tchau|e a[ií]|bom|ok|hum+|[.\s…]+)[.!?]*$/i.test(t)||/legendas? |amara\.org|inscreva-se|subscreva/i.test(t);
 
 /* ---------- utilidades ---------- */
 function toast(t,ms=2600){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),ms)}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function md(s){let out='';for(const p of s.split(/(```[\s\S]*?(?:```|$))/g)){if(p.startsWith('```')){const b=p.replace(/^```[^\n]*\n?/,'').replace(/```$/,'');out+='<pre><code>'+esc(b)+'</code><button class="cp dl" type="button">guardar</button><button class="cp" type="button">copiar</button></pre>'}else out+=esc(p).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>')}return out}
 function speechText(s){return s.replace(/```[\s\S]*?```/g,' ').replace(/```[\s\S]*$/,' ').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+/g,'').replace(/[*_`#>~|]/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'')}
-function cleanTags(raw){return raw.replace(/<humor>[\s\S]*?<\/humor>/g,'').replace(/<(h(u(m(o(r(>[^<]*(<[^>]*)?)?)?)?)?)?)?$/,'').replace(/<memoria>[\s\S]*?<\/memoria>/g,'').replace(/<esquecer>[\s\S]*?<\/esquecer>/g,'').replace(/<(memoria|esquecer)>[\s\S]*$/,'').replace(/<(m(e(m(o(r(i(a)?)?)?)?)?)?|e(s(q(u(e(c(e(r)?)?)?)?)?)?)?)?$/,'')}
+function cleanTags(raw){return raw.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/<humor>[\s\S]*?<\/humor>/g,'').replace(/<(h(u(m(o(r(>[^<]*(<[^>]*)?)?)?)?)?)?)?$/,'').replace(/<memoria>[\s\S]*?<\/memoria>/g,'').replace(/<esquecer>[\s\S]*?<\/esquecer>/g,'').replace(/<(memoria|esquecer)>[\s\S]*$/,'').replace(/<(m(e(m(o(r(i(a)?)?)?)?)?)?|e(s(q(u(e(c(e(r)?)?)?)?)?)?)?)?$/,'')}
 const log=$('#log');
 function addMsg(cls,html,imgs){const d=document.createElement('div');d.className='m '+cls;if(imgs)imgs.forEach(u=>{const i=document.createElement('img');i.src=u;d.appendChild(i)});const b=document.createElement('div');b.innerHTML=html;d.appendChild(b);d._b=b;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 log.addEventListener('click',e=>{if(e.target.classList.contains('dl')){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([e.target.parentNode.querySelector('code').textContent]));a.download='codigo.txt';a.click()}else if(e.target.classList.contains('cp')){const t=e.target.parentNode.querySelector('code').textContent;try{navigator.clipboard.writeText(t);e.target.textContent='copiado'}catch(_){}}});
@@ -291,7 +302,7 @@ function sayChunk(txt){txt=txt.trim();if(!/[\p{L}\p{N}]/u.test(txt)||!cfg.speak|
   u.onboundary=()=>{pulse=.9};
   const done=()=>{if(gen!==ttsGen)return;ttsPending=Math.max(0,ttsPending-1);if(ttsPending===0)speechIdle()};u.onend=done;u.onerror=done;
   ttsPending++;updateListening();synth.speak(u)}}
-function speechIdle(){if(!streamDone)return;if(!busy)setState(cfg.listen&&SR?'idle':'sleep');awakeUntil=Date.now()+30000;setTimeout(()=>{spoken=''},1500);setTimeout(updateListening,200)}
+function speechIdle(){if(!streamDone)return;if(!busy)setState(cfg.listen&&SR?'idle':'sleep');setTimeout(()=>{spoken=''},1500);setTimeout(updateListening,200)}
 function stopSpeaking(){ttsGen++;try{synth&&synth.cancel()}catch(e){}ttsPending=0}
 let spokenIdx=0;
 function feedSpeech(full,final){const t=speechText(full);let rest=t.slice(spokenIdx);if(!rest)return;let cut=-1;if(final)cut=rest.length;else{const re=/[.!?…\n](?=\s|$)/g;let m;while((m=re.exec(rest)))cut=m.index+1;if(cut<25&&cut!==-1&&rest.length<120)cut=-1}
@@ -304,13 +315,14 @@ const STOP_RE=/^\s*(p[aá]ra|cala-?te|sil[eê]ncio|chega|stop|espera)(?![\p{L}])
 const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 /* o microfone também ouve o próprio Jarvis: ignora o que for eco da fala dele */
 function isEcho(t){const w=plain(t).split(' ').filter(Boolean);if(!w.length)return true;const said=' '+plain(spoken)+' ';return w.filter(x=>said.includes(' '+x+' ')).length/w.length>.6}
-function updateListening(){clearTimeout(rt);const want=cfg.listen&&SR&&started&&!document.hidden&&!cam.on;
- if(want&&!recRunning)startRec();else if(!want&&recRunning)stopRec();paint()}
-function startRec(){if(recRunning||!SR)return;try{rec=new SR();rec.lang=cfg.lang;rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
- rec.onstart=()=>{recRunning=true;if(!busy&&ttsPending===0)setState('idle');paint()};
- rec.onend=()=>{recRunning=false;paint();rt=setTimeout(updateListening,350)};
- rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){cfg.listen=false;saveCfg();toast('Microfone bloqueado. Permite-o nas definições do navegador.',4200);paint()}};
- rec.onresult=e=>{let it='',fin='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else it+=r[0].transcript}
+const wantMic=()=>!!(cfg.listen&&SR&&started&&!document.hidden&&!cam.on);
+function updateListening(){clearTimeout(rt);if(wantMic()){if(!rec)startRec()}else if(rec)stopRec();paint()}
+/* rec existe desde o pedido de arranque: nunca há duas escutas ao mesmo tempo */
+function startRec(){if(rec||!SR)return;let r;try{r=rec=new SR();r.lang=cfg.lang;r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+ r.onstart=()=>{if(r!==rec)return;recRunning=true;if(!busy&&ttsPending===0)setState('idle');paint()};
+ r.onend=()=>{if(r!==rec)return;rec=null;recRunning=false;paint();clearTimeout(rt);rt=setTimeout(updateListening,500)};
+ r.onerror=e=>{if(r!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){cfg.listen=false;saveCfg();stopRec();toast('Microfone bloqueado. Permite-o nas definições.',4200);paint()}};
+ r.onresult=e=>{if(r!==rec||!wantMic())return;let it='',fin='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript;else it+=x[0].transcript}
   const show=(fin||it).trim();
   if(ttsPending>0){ /* interrupção por voz: só "pára" ou "Jarvis ..." */
    if(!show||isEcho(show))return;
@@ -320,15 +332,15 @@ function startRec(){if(recRunning||!SR)return;try{rec=new SR();rec.lang=cfg.lang
   if(show)$('#heard').textContent='“'+show+'”';
   if(it&&!busy&&(cfg.convo||wakeRe().test(it)||Date.now()<awakeUntil)&&state==='idle')setState('listen');
   if(fin.trim())onHeard(fin.trim())};
- rec.start()}catch(e){recRunning=false}}
-function stopRec(){try{rec&&(rec.onend=()=>{recRunning=false;paint()},rec.abort())}catch(e){}recRunning=false}
+ r.start()}catch(e){rec=null;recRunning=false}}
+function stopRec(){const r=rec;rec=null;recRunning=false;if(r){r.onstart=r.onend=r.onerror=r.onresult=null;try{r.abort()}catch(e){}}}
 function onHeard(t){if(t===lastHeard.t&&Date.now()-lastHeard.ts<1800)return;lastHeard={t,ts:Date.now()};
- const m=t.match(wakeRe());const awake=cfg.convo||Date.now()<awakeUntil;if(!m&&!awake){setTimeout(()=>{if($('#heard').textContent.includes(t))$('#heard').textContent=''},2500);return}
+ const m=t.match(wakeRe());const awake=Date.now()<awakeUntil||(cfg.convo&&plain(t).split(' ').length>1);if(!m&&!awake){setTimeout(()=>{if($('#heard').textContent.includes(t))$('#heard').textContent=''},2500);return}
  let cmd=t;if(m){const after=t.slice(m.index+m[0].length).replace(/^[\s,.:;!?\-–]+/,'').trim();const before=t.slice(0,m.index).replace(/[\s,.:;!?\-–]+$/,'').trim();cmd=after||before}
  cmd=cmd.trim();$('#heard').textContent='';
  if(m)beep(500,1100,.12);
- if(cmd.length<2){awakeUntil=Date.now()+30000;setState('listen');respondLocal(['Sim, '+cfg.user+'?','Estou aqui, '+cfg.user+'.','Diga, '+cfg.user+'.'][Math.floor(Math.random()*3)],false);return}
- handle(cmd)}
+ if(cmd.length<2){awakeUntil=Date.now()+12000;setState('listen');respondLocal(['Sim, '+cfg.user+'?','Estou aqui, '+cfg.user+'.','Diga, '+cfg.user+'.'][Math.floor(Math.random()*3)],false);return}
+ awakeUntil=0;handle(cmd)}
 
 /* ---------- comandos locais ---------- */
 function remember(u,a){hist.push({role:'user',text:u},{role:'assistant',text:a});saveHist()}
@@ -339,7 +351,8 @@ const CAM_RE=/(?<![\p{L}])(o que (é que )?(est[aá]s a ver|v[eê]s)(?![\p{L}])|
 function handle(cmd){
  if(/^(modo programador|modo normal)[\s.!]*$/i.test(cmd)){cfg.dev=/programador/i.test(cmd)&&!cfg.dev;saveCfg();user(cmd);return respondLocal(cfg.dev?'Modo programador ligado.':'Modo normal.',cmd)}
  if(/^(p[aá]ra|cala-?te|sil[eê]ncio|chega|stop)[\s.!]*$/i.test(cmd)){stopSpeaking();abortCtl&&abortCtl.abort();setState('idle');return}
- if(/modo conversa|conversa fluida|vamos conversar/i.test(cmd)){cfg.convo=!/desliga|sai|termina|p[aá]ra/i.test(cmd);saveCfg();user(cmd);return respondLocal(cfg.convo?'Modo conversa ligado. Fala à vontade, sem dizer o meu nome.':'Modo conversa desligado.',cmd)}
+ const mc=cmd.match(/^(?:(liga|ativa|activa|entra em|desliga|desativa|desactiva|sai do|termina o)\s+(?:o\s+)?)?(?:modo conversa|conversa fluida)[\s.!]*$/i);
+ if(mc){cfg.convo=!/^(des|sai|termina)/i.test(mc[1]||'')&&!(!mc[1]&&cfg.convo);saveCfg();user(cmd);return respondLocal(cfg.convo?'Modo conversa ligado. Fala à vontade, sem dizer o meu nome.':'Modo conversa desligado.',cmd)}
  if(TIME_RE.test(cmd)){user(cmd);const d=new Date();return respondLocal('São '+d.getHours()+' e '+String(d.getMinutes()).padStart(2,'0')+', '+cfg.user+'.',cmd)}
  if(DATE_RE.test(cmd)){user(cmd);return respondLocal('Hoje é '+new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'.',cmd)}
  if(!atts.length&&CAM_RE.test(cmd)){return openCam(cmd)}
@@ -359,7 +372,7 @@ function buildSystem(){const now=new Date().toLocaleString('pt-PT',{timeZone:'Af
  const names=cfg.contacts.map(c=>c.nome).join(', ')||'(nenhum)';
 return `És o JARVIS, o assistente pessoal de IA de ${cfg.user}, inspirado no J.A.R.V.I.S. do Homem de Ferro: brilhante, leal, calmo, com humor seco e elegante. Tratas ${cfg.user} pelo nome e, de vez em quando, por "chefe". Falas português natural de Angola/Portugal, sem brasileirismos, a menos que ele use outra língua.
 
-Estás numa app no telemóvel dele. TUDO o que respondes é lido em voz alta: frases curtas e naturais, como numa conversa, normalmente 1 a 4 frases; sem listas, sem markdown e sem emojis, a não ser que ele peça texto ou código. Código vai em blocos \`\`\`.
+Estás numa app no telemóvel dele. TUDO o que respondes é lido em voz alta: frases curtas e naturais, como numa conversa, normalmente 1 a 4 frases; sem listas nem markdown, a não ser que ele peça texto ou código. Nunca uses emojis. Se o que ouviste não fizer sentido, pede para repetir numa frase curta, sem inventar. Código vai em blocos \`\`\`.
 
 Contexto: lê a conversa anterior antes de responder. Resolve "ele", "isso", "o mesmo", "e amanhã?" pelo que foi dito antes. Se faltar um dado essencial para uma ação (número, destinatário, texto), pergunta só isso.
 
@@ -404,19 +417,28 @@ if(window.jarvisPC)TOOLS.push(
  fn('ver_ecra','Captura o ecrã do computador para o veres e analisares.',{pergunta:S},[]));
 async function google(acao,dados){if(!cfg.gUrl||!cfg.gToken)return 'Gmail não ligado. Diz ao utilizador para seguir gmail/LEIAME.md e preencher o endereço e o código nas definições.';
  const r=await fetch(cfg.gUrl,{method:'POST',headers:{'content-type':'text/plain'},body:JSON.stringify({token:cfg.gToken,acao,...dados})});return (await r.text()).slice(0,8000)}
-const findContact=q=>{const n=plain(String(q||''));return n?cfg.contacts.find(c=>plain(c.nome)===n)||cfg.contacts.find(c=>plain(c.nome).includes(n)):null};
+/* conteúdo externo (e-mails, web, ficheiros) pode trazer ordens escondidas: enquanto está "contaminado", nada abre nem grava sozinho */
+let taint=0;const UNTRUSTED=['ler_emails','abrir_email','ver_agenda','pesquisar_web','ler_ficheiro','executar_comando','ver_ecra'];
+const matches=q=>{const n=plain(String(q||''));if(!n)return[];const ex=cfg.contacts.filter(c=>plain(c.nome)===n);return ex.length?ex:cfg.contacts.filter(c=>(' '+plain(c.nome)+' ').includes(' '+n+' '))};
+const findContact=q=>{const m=matches(q);return m.length===1?m[0]:null};
+function askUser(title,detail){return new Promise(res=>{const o=$('#ask');$('#askT').textContent=title;$('#askD').textContent=detail;o.classList.add('show');
+ const done=v=>{o.classList.remove('show');$('#askY').onclick=$('#askN').onclick=null;abortCtl&&abortCtl.signal.removeEventListener('abort',no);res(v)},no=()=>done(false);
+ $('#askY').onclick=()=>done(true);$('#askN').onclick=no;abortCtl&&abortCtl.signal.addEventListener('abort',no)})}
 const phone=v=>{let d=String(v||'').replace(/[^\d+]/g,'').replace(/^\+|^00/,'');if(d.length===9&&d[0]==='9')d='244'+d;return d.length>=8?d:''};
-function action(label,url){const d=addMsg('s','');const a=document.createElement('a');a.className='btn act-btn';a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label;d._b.appendChild(a);log.scrollTop=log.scrollHeight;
- try{window.open(url,'_blank','noopener')}catch(e){}}
+function action(label,url){if(taint)label+=' — '+decodeURI(url).slice(0,300);const d=addMsg('s','');const a=document.createElement('a');a.className='btn act-btn';a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label;d._b.appendChild(a);log.scrollTop=log.scrollHeight;
+ if(!taint)try{window.open(url,'_blank','noopener')}catch(e){}}
+function arm(t){setTimeout(()=>{if(!started)return arm({...t,at:Date.now()+2000});LS.set('jv_timers',LS.get('jv_timers',[]).filter(x=>x.at!==t.at));beep(800,1600,.4);respondLocal(cfg.user+', '+t.text+'.')},Math.max(0,t.at-Date.now()))}
 async function runTool(name,a){
- const c=findContact(a.para);
+ const many=matches(a.para);if(many.length>1)return 'Há vários contactos: '+many.map(x=>x.nome).join(', ')+'. Pergunta qual.';
+ const c=many[0];if(UNTRUSTED.includes(name))taint=3;
+ if(name==='criar_evento'&&!await askUser('Criar este evento?',a.titulo+'\n'+a.inicio+'\n'+(a.minutos||60)+' minutos'))return 'O utilizador cancelou.';
  if(name==='ler_emails'||name==='abrir_email'||name==='ver_agenda'||name==='criar_evento')return google(name,a);
- if(name==='enviar_email'){const para=(c&&c.email)||a.para;if(!confirm('Enviar este e-mail?\n\nPara: '+para+'\nAssunto: '+a.assunto+'\n\n'+a.corpo))return 'O utilizador cancelou.';return google(name,{...a,para})}
+ if(name==='enviar_email'){const para=(c&&c.email)||a.para;if(!await askUser('Enviar este e-mail?','Para: '+para+'\nAssunto: '+a.assunto+'\n\n'+a.corpo))return 'O utilizador cancelou.';return google(name,{...a,para})}
  if(window.jarvisPC){
   if(name==='executar_comando')return window.jarvisPC.run(String(a.comando||''));
   if(name==='ler_ficheiro')return window.jarvisPC.read(String(a.caminho||''));
   if(name==='escrever_ficheiro')return window.jarvisPC.write(String(a.caminho||''),String(a.conteudo||''));
-  if(name==='ver_ecra'){const img=await window.jarvisPC.screen();if(!img)return 'O utilizador cancelou.';atts.push({kind:'img',name:'ecrã.jpg',url:'data:image/jpeg;base64,'+img,data:img});setTimeout(()=>ask(a.pergunta||'Analisa o meu ecrã.'),600);return 'Ecrã capturado; vou analisar a seguir.'}}
+  if(name==='ver_ecra'){const img=await window.jarvisPC.screen();if(!img)return 'O utilizador cancelou.';return (await llmText(a.pergunta||'Descreve o que está neste ecrã.',null,null,[{data:img}])).text}}
  if(name==='enviar_whatsapp'){const n=phone((c&&c.numero)||a.para);if(a.para&&!n)return 'Não há número para "'+a.para+'". Pede o número e guarda o contacto.';
   action('Abrir WhatsApp'+(a.para?' · '+a.para:''),'https://wa.me/'+n+'?text='+encodeURIComponent(a.mensagem||''));return 'WhatsApp preparado. Falta o utilizador tocar em enviar.'}
  if(name==='escrever_email'){const to=(c&&c.email)||(/@/.test(a.para||'')?a.para:'');
@@ -425,8 +447,8 @@ async function runTool(name,a){
  if(name==='abrir_youtube'){action('Abrir YouTube · '+a.consulta,'https://www.youtube.com/results?search_query='+encodeURIComponent(a.consulta||''));return 'Botão do YouTube mostrado.'}
  if(name==='abrir_mapa'){action('Abrir mapa · '+a.local,'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a.local||''));return 'Botão do mapa mostrado.'}
  if(name==='ligar'){const n=phone((c&&c.numero)||a.para);if(!n)return 'Não há número. Pede-o.';action('Ligar · '+a.para,'tel:+'+n);return 'Botão de chamada mostrado.'}
- if(name==='temporizador'){const sec=Math.min(86400,Math.max(1,+a.segundos||0));setTimeout(()=>{beep(800,1600,.4);respondLocal(cfg.user+', '+(a.aviso||'o tempo terminou')+'.')},sec*1000);return 'Temporizador de '+sec+' segundos ligado. Só toca com a app aberta.'}
- if(name==='guardar_contacto'){const nome=String(a.nome||'').trim();if(!nome)return 'Falta o nome.';let k=cfg.contacts.find(x=>plain(x.nome)===plain(nome));if(!k){k={nome};cfg.contacts.push(k)}if(a.numero)k.numero=a.numero;if(a.email)k.email=a.email;saveCfg();return 'Contacto guardado.'}
+ if(name==='temporizador'){const sec=Math.min(86400,Math.max(1,+a.segundos||0));const t={at:Date.now()+sec*1000,text:String(a.aviso||'o tempo terminou')};LS.set('jv_timers',[...LS.get('jv_timers',[]),t]);arm(t);return 'Temporizador de '+sec+' segundos guardado. Toca com a app aberta; se estiver fechada, aviso quando a abrires.'}
+ if(name==='guardar_contacto'){const nome=String(a.nome||'').trim();if(!nome)return 'Falta o nome.';let k=cfg.contacts.find(x=>plain(x.nome)===plain(nome));if((k||taint)&&!await askUser(k?'Alterar este contacto?':'Guardar este contacto?',nome+'\n'+(a.numero||'')+'\n'+(a.email||'')))return 'O utilizador cancelou.';if(!k){k={nome};cfg.contacts.push(k)}if(a.numero)k.numero=a.numero;if(a.email)k.email=a.email;saveCfg();return 'Contacto guardado.'}
  if(name==='pesquisar_web'){const hits=await wikiSearch(a.consulta||'');return hits.length?JSON.stringify(hits):'sem resultados'}
  return 'Ferramenta desconhecida.'}
 
@@ -446,7 +468,7 @@ async function* chat(p,model,ctx,signal,o){
  const msgs=[{role:'system',content:ctx.system},...ctx.turns.map(t=>({role:t.role,content:t.text}))];
  msgs.push({role:'user',content:ctx.cur.imgs.length?[{type:'text',text},...ctx.cur.imgs.slice(-3).map(i=>({type:'image_url',image_url:{url:'data:image/jpeg;base64,'+i.data}}))]:text});
  for(let round=0;round<6;round++){
-  const body={model,messages:msgs,stream:true,max_tokens:cfg.dev?4000:2000};if(o.tools&&round<5){body.tools=TOOLS;body.tool_choice='auto'}
+  const body={model,messages:msgs,stream:true,temperature:.4,max_tokens:cfg.dev?4000:2000};if(o.tools&&round<5){body.tools=TOOLS;body.tool_choice='auto'}
   const r=await fetch(baseOf(p)+'/chat/completions',{method:'POST',signal,headers:{'content-type':'application/json',authorization:'Bearer '+cfg.keys[p]},body:JSON.stringify(body)});
   if(!r.ok)throw await httpErr(r);
   const calls=[];let said='';
@@ -473,22 +495,24 @@ function friendly(m,p){const n=(PROV[p]||{}).short||'o serviço';
 function shortErr(m){if(/api key|authentication|unauthorized/i.test(m))return 'A chave parece inválida.';if(/quota|rate|429/i.test(m))return 'Atingi o limite. Tenta daqui a pouco.';if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Verifica a ligação.';return 'Vê o erro no ecrã.'}
 function providerOrder(only){if(only)return cfg.keys[only]?[only]:[];const first=cfg.provider;const l=cfg.fallback?[first,first==='groq'?'nvidia':'groq']:[first];const r=l.filter(p=>cfg.keys[p]);return r.length?r:['groq','nvidia'].filter(p=>cfg.keys[p])}
 function modelsFor(p,vision){if(vision)return PROV[p].vision;return[...new Set([cfg.models[p],...PROV[p].list].filter(Boolean))].slice(0,6)}
-async function llmText(prompt,only,model){let last;
- for(const p of providerOrder(only)){for(const m of model?[model]:modelsFor(p)){try{let t='';for await(const ev of chat(p,m,{system:'És um assistente conciso.',turns:[],cur:{text:prompt,imgs:[],pdfs:[]}},AbortSignal.timeout(30000),{tools:false}))if(ev.t==='text')t+=ev.v;t=noThink(t).trim();if(t)return{text:t,p,m};last=new Error('resposta vazia')}catch(e){last=e;const k=classify(e,e.message);if(k==='auth'||k==='other')break}}}
+async function llmText(prompt,only,model,imgs=[]){let last;
+ for(const p of providerOrder(only)){for(const m of model?[model]:modelsFor(p,imgs.length>0)){try{let t='';for await(const ev of chat(p,m,{system:'És um assistente conciso.',turns:[],cur:{text:prompt,imgs,pdfs:[]}},AbortSignal.timeout(30000),{tools:false}))if(ev.t==='text')t+=ev.v;t=noThink(t).trim();if(t)return{text:t,p,m};last=new Error('resposta vazia')}catch(e){last=e;const k=classify(e,e.message);if(k==='auth'||k==='other')break}}}
  throw last||new Error('Falta a chave.')}
 
 let lastImgs=[],lastImgTurns=0;
-async function ask(text){
- if(busy){abortCtl&&abortCtl.abort();stopSpeaking();await new Promise(r=>{const t=setInterval(()=>{if(!busy){clearInterval(t);r()}},40)})}
+let chain=Promise.resolve(),seq=0;
+function ask(text){const my=++seq;if(busy){abortCtl&&abortCtl.abort();stopSpeaking()}
+ return chain=chain.then(()=>my===seq?runAsk(text):null).catch(e=>{console.error(e);busy=false;streamDone=true;toast('Algo falhou: '+e.message,4000);updateListening()})}
+async function runAsk(text){if(taint)taint--;
  const order=providerOrder();if(!order.length){openSettings('Falta uma chave do Groq ou da NVIDIA.');return}
  const files=atts.slice();const cur={text:'',imgs:[],pdfs:[]};let extra='';
- files.forEach(a=>{if(a.kind==='img')cur.imgs.push(a);else if(a.kind==='pdf')cur.pdfs.push(a);else extra+=`\n\n[Ficheiro: ${a.name}]\n${a.text}`});
+ if(files.length)taint=3;files.forEach(a=>{if(a.kind==='img')cur.imgs.push(a);else extra+=`\n\n[Ficheiro: ${a.name}]\n${a.text}`});
  const label=text||(cur.imgs.length?'O que vês nesta imagem?':files.length?'Analisa este ficheiro.':'');
  if(!label)return;atts=[];renderChips();cur.text=label+extra;
- user(label+(files.length&&!cur.imgs.length?'  📎 '+files.map(f=>f.name).join(', '):''),cur.imgs.map(i=>i.url));
+ user(label+(files.length&&!cur.imgs.length?' · Anexos: '+files.map(f=>f.name).join(', '):''),cur.imgs.map(i=>i.url));
  /* perguntas seguintes sobre a mesma imagem */
  if(cur.imgs.length){lastImgs=cur.imgs.slice();lastImgTurns=4}
- else if(lastImgTurns>0&&/imagem|foto|nela|nisso|nisto|isso|isto|aí|cor|escrito|quem|quant/i.test(label)){cur.imgs=lastImgs;lastImgTurns--}
+ else if(lastImgTurns>0&&/(?<![\p{L}])(imagem|foto|fotografia|captura|nela)(?![\p{L}])/iu.test(label)){cur.imgs=lastImgs;lastImgTurns--;taint=3}
  busy=true;streamDone=false;spokenIdx=0;spoken='';setState('think');
  const bub=addMsg('j','<span class="typing"><b></b><b></b><b></b></span>');
  abortCtl=new AbortController();const sig=abortCtl.signal;
@@ -517,11 +541,11 @@ async function ask(text){
  let final=cleanTags(noThink(raw)).trim();if(ok&&!final&&acted&&!aborted)final='Está pronto, '+cfg.user+'.';
  if(ok&&final){bub._b.innerHTML=md(final);log.appendChild(bub);log.scrollTop=log.scrollHeight;if(!aborted){const t=speechText(final);if(spokenIdx>t.length)spokenIdx=0;feedSpeech(final,true)}
   if(used&&(used.p!==order[0]||used.model!==modelsFor(order[0],cur.imgs.length>0)[0]))toast('A usar '+PROV[used.p].short+' · '+used.model,3200);
-  processMemory(raw);remember(label+extra.slice(0,1500),final)}
+  if(!taint)processMemory(raw);remember(label+extra.slice(0,1500),final)}
  else if(!ok){bub.remove();addMsg('e',esc(friendly(errMsg,errProv)));respondQuiet('Não consegui falar com o meu cérebro. '+shortErr(errMsg))}
  else bub.remove();
  busy=false;streamDone=true;abortCtl=null;
- if(ttsPending===0){setState(cfg.listen&&SR?'idle':'sleep');awakeUntil=Date.now()+30000;updateListening()}
+ if(ttsPending===0){setState(cfg.listen&&SR?'idle':'sleep');updateListening()}
  else speechIdle();
  if(mem.facts.length>110&&!consolidated)consolidate()}
 function respondQuiet(t){streamDone=true;sayChunk(t)}
@@ -535,11 +559,15 @@ async function loadModels(p){const r=await fetch(baseOf(p)+'/models',{headers:{a
 function renderChips(){const c=$('#chips');c.innerHTML='';atts.forEach((a,i)=>{const d=document.createElement('div');d.className='chip';if(a.url){const im=document.createElement('img');im.src=a.url;d.appendChild(im)}const s=document.createElement('span');s.textContent=a.name;d.appendChild(s);const b=document.createElement('button');b.type='button';b.textContent='×';b.onclick=()=>{atts.splice(i,1);renderChips()};d.appendChild(b);c.appendChild(d)})}
 function imgToJpeg(src,max=2048){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const u=c.toDataURL('image/jpeg',.86);res({url:u,data:u.split(',')[1]})};im.onerror=rej;im.src=src})}
 const b64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)});
+let pdfLib;
+function loadPdf(){return pdfLib||(pdfLib=new Promise((res,rej)=>{const t=document.createElement('script');t.src='vendor/pdf.min.js';t.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';res(pdfjsLib)};t.onerror=()=>{pdfLib=null;rej(new Error('pdf'))};document.head.appendChild(t)}))}
+/* isEvalSupported:false impede que um PDF malicioso execute código */
+async function pdfText(f){const lib=await loadPdf();const d=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;let out='';for(let i=1;i<=d.numPages&&out.length<60000;i++){const c=await(await d.getPage(i)).getTextContent();out+=c.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('')+'\n'}return out.slice(0,60000)}
 async function addFiles(list){for(const f of list){try{if(f.type.startsWith('image/')){const u=URL.createObjectURL(f);const j=await imgToJpeg(u);atts.push({kind:'img',name:f.name||'imagem',url:j.url,data:j.data})}
- else if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){if(f.size>9e6){toast('PDF demasiado grande (máx. 9 MB).');continue}atts.push({kind:'pdf',name:f.name,data:await b64(f)})}
+ else if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){if(f.size>15e6){toast('PDF demasiado grande (máx. 15 MB).');continue}const text=await pdfText(f);if(!text.trim()){toast('Este PDF não tem texto (parece digitalizado). Envia uma foto da página.',4500);continue}atts.push({kind:'txt',name:f.name,text})}
  else{if(f.size>1.5e6){toast('Ficheiro de texto demasiado grande.');continue}atts.push({kind:'txt',name:f.name,text:(await f.text()).slice(0,60000)})}}catch(e){toast('Não consegui ler '+f.name)}}renderChips();if(atts.length)toast('Anexado. Diz o que queres que faça.')}
 const cam={on:false,stream:null,facing:'environment',auto:null};
-async function openCam(auto){cam.auto=auto||null;try{stopRec();cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cam.facing},audio:false});$('#vid').srcObject=cam.stream;$('#cam').classList.add('show');cam.on=true;
+async function openCam(auto){if(cam.on)return;cam.auto=auto||null;cam.on=true;try{stopRec();cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cam.facing},audio:false});$('#vid').srcObject=cam.stream;if(!cam.on){cam.stream.getTracks().forEach(t=>t.stop());return}$('#cam').classList.add('show');
  if(auto){setTimeout(()=>shot(),1600)}}catch(e){toast('Não consegui abrir a câmara.');cam.on=false;updateListening()}}
 function closeCam(){try{cam.stream&&cam.stream.getTracks().forEach(t=>t.stop())}catch(e){}$('#cam').classList.remove('show');cam.on=false;cam.auto=null;updateListening()}
 async function shot(){const v=$('#vid');if(!v.videoWidth){toast('A câmara ainda está a arrancar.');return}const c=document.createElement('canvas');const s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));c.width=v.videoWidth*s;c.height=v.videoHeight*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);const u=c.toDataURL('image/jpeg',.85);atts.push({kind:'img',name:'câmara.jpg',url:u,data:u.split(',')[1]});const a=cam.auto;closeCam();const t=a?a.replace(/\b(jarvis)\b/ig,'').trim():$('#txt').value.trim();$('#txt').value='';ask(t&&t.length>3?t:'O que estás a ver nesta imagem? Descreve de forma útil.')}
@@ -583,7 +611,7 @@ function openSettings(msg){loadVoices();const vs=voices.filter(v=>/^(pt|en)/i.te
  $('#sClear').onclick=()=>{hist=[];saveHist();log.innerHTML='';closeModal();toast('Conversa apagada. A memória mantém-se.')};
  $('#sLoad').onclick=async()=>{rd();const p=cfg.provider;if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}try{toast('A carregar modelos…');const l=await loadModels(p);if(!l.length)throw new Error('Lista vazia');modelCache[p]=l;fill();toast(l.length+' modelos carregados.',3500)}catch(e){toast(friendly(e.message||String(e),p),4500)}};
  $('#sConn').onclick=async()=>{rd();const p=cfg.provider;if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}toast('A testar…',8000);try{const r=await llmText('Responde só com a palavra OK.',p);toast('✓ Ligado: '+PROV[r.p].short+' · '+r.m,4000)}catch(e){toast(friendly(e.message||String(e),p),5500)}};
- $('#sAll').onclick=async()=>{rd();const p=cfg.provider,out=$('#sOut');if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}out.textContent='';for(const m of PROV[p].list){if(!out.isConnected)return;let line;try{await llmText('Responde só com OK.',p,m);line='✓ '+m}catch(e){line='✗ '+m+' · '+String(e.message).slice(0,70)}out.textContent+=line+'\n'}out.textContent+='Teste terminado.'}}
+ $('#sAll').onclick=async()=>{rd();const p=cfg.provider,out=$('#sOut');if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}out.textContent='';for(const m of PROV[p].list){if(!out.isConnected)return;let line;try{await llmText('Responde só com OK.',p,m);line='OK  '+m}catch(e){line='Falhou  '+m+' · '+String(e.message).slice(0,70)}out.textContent+=line+'\n'}out.textContent+='Teste terminado.'}}
 
 function openMemory(){const items=mem.facts.map((f,i)=>`<div class="mi"><span>${esc(f.t)}</span><button data-i="${i}" aria-label="Apagar">×</button></div>`).join('')||'<p>Ainda sem memórias. Vou aprendendo contigo.</p>';
  modal(`<h2>MEMÓRIA</h2><p>O que o Jarvis sabe sobre ti (${mem.facts.length}). Ele acrescenta sozinho enquanto conversam.</p><div id="memlist">${items}</div>
@@ -616,7 +644,7 @@ $('#f').onsubmit=e=>{e.preventDefault();const t=$('#txt').value.trim();if(!t&&!a
 $('#bMic').onclick=()=>{cfg.listen=!cfg.listen;saveCfg();if(!SR)toast('Este navegador não suporta escuta. Usa o Chrome no Android.',4000);updateListening();paint();toast(cfg.listen?'Escuta permanente ligada.':'Escuta desligada.')};
 $('#bVoice').onclick=()=>{cfg.speak=!cfg.speak;saveCfg();if(!cfg.speak)stopSpeaking();paint();toast(cfg.speak?'Voz ligada.':'Respostas só em texto.')};
 $('#bStop').onclick=()=>{stopSpeaking();abortCtl&&abortCtl.abort();setState('idle');updateListening()};
-$('#face').onclick=()=>{if(ttsPending>0||busy){$('#bStop').click()}else{awakeUntil=Date.now()+25000;setState('listen');beep(500,1100,.12);toast('Diz o que precisas.')}};
+$('#face').onclick=()=>{if(ttsPending>0||busy){$('#bStop').click()}else{awakeUntil=Date.now()+12000;setState('listen');beep(500,1100,.12);toast('Diz o que precisas.')}};
 $('#bImg').onclick=()=>$('#file').click();$('#file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
 $('#bCam').onclick=()=>openCam(null);$('#camShot').onclick=shot;$('#camX').onclick=closeCam;$('#camFlip').onclick=async()=>{cam.facing=cam.facing==='environment'?'user':'environment';try{cam.stream&&cam.stream.getTracks().forEach(t=>t.stop());cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:cam.facing},audio:false});$('#vid').srcObject=cam.stream}catch(e){toast('Não consegui virar a câmara.')}};
 $('#bSet').onclick=()=>openSettings();$('#bMem').onclick=openMemory;
@@ -626,7 +654,7 @@ let wl=null;async function wake(){try{if(navigator.wakeLock&&started){wl=await n
 
 /* ---------- arranque ---------- */
 async function begin(){if(started)return;started=true;$('#boot').style.display='none';
- try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){if(SR)toast('Sem permissão de microfone: podes escrever ao Jarvis.',4000)}
+ try{if(!cfg.listen)throw 0;const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}catch(e){if(e&&SR)toast('Sem permissão de microfone: podes escrever ao Jarvis.',4000)}
  wake();beep(400,1300,.22);const h=new Date().getHours(),g=h<5?'Boa noite':h<12?'Bom dia':h<19?'Boa tarde':'Boa noite';
  const greet=`${g}, ${cfg.user}. Jarvis online. Em que posso ajudar?`;
  if(!SR)addMsg('s','Este navegador não suporta escuta por voz. Para falares com o Jarvis usa o Chrome no Android. Podes escrever.');
@@ -639,7 +667,8 @@ $('#bGo').onclick=()=>{const k={groq:'',nvidia:''};[['#bGroq','groq'],['#bNv','n
 if(window.visualViewport){const vv=window.visualViewport,ap=$('#app');const f=()=>{ap.style.height=vv.height+'px';ap.style.bottom='auto';scrollTo(0,0)};vv.addEventListener('resize',f);f()}
 hist.slice(-6).forEach(h=>addMsg(h.role==='user'?'u':'j',md(h.text)));
 setState(SR?'idle':'sleep');paint();
-window.__jv={cfg,onHeard,ask,handle,get state(){return state}};
+LS.get('jv_timers',[]).forEach(arm);
+window.__jv={runTool,addFiles,atts:()=>atts,cfg,onHeard,ask,handle,get state(){return state}};
 })();
 </script>
 </body>

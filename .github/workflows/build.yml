@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: |
           cd android-app
-          mkdir -p www && cp ../index.html ../manifest.json ../icon-*.png www/
+          mkdir -p www && cp ../index.html ../manifest.json ../icon-*.png www/ && cp -r ../vendor www/
           npm install
           npx cap add android
           M=android/app/src/main/AndroidManifest.xml
@@ -37,7 +37,7 @@ jobs:
       - shell: bash
         run: |
           cd desktop
-          mkdir -p app && cp ../index.html ../manifest.json ../icon-*.png app/
+          mkdir -p app && cp ../index.html ../manifest.json ../icon-*.png app/ && cp -r ../vendor app/
           npm install
           npm run build
       - uses: actions/upload-artifact@v4
@@ -49,4 +49,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v4.0.${{ github.run_number }}" Jarvis-Android.apk Jarvis-Windows.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Jarvis v4.0.${{ github.run_number }}" --notes "APK para Android e instalador para Windows."
+        run: gh release create "v5.0.${{ github.run_number }}" Jarvis-Android.apk Jarvis-Windows.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Jarvis v5.0.${{ github.run_number }}" --notes "APK para Android e instalador para Windows."

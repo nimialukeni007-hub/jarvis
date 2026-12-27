@@ -12,7 +12,7 @@ async function ok(title, detail) {
 }
 const NO = 'O utilizador cancelou.';
 ipcMain.handle('run', async (_, cmd) => {
-  if (cmd.length > 2800) return 'Comando demasiado longo para mostrar por inteiro. Divide-o.';
+  if (cmd.length > 2800 || cmd.split('\n').length > 30) return 'Comando demasiado longo para mostrar por inteiro. Divide-o.';
   if (!await ok('O Jarvis quer executar este comando', cmd)) return NO;
   return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { cwd: home, timeout: 60000, maxBuffer: 1e6 },
     (e, out, err) => res((String(out) + String(err) || (e ? e.message : 'feito')).slice(0, 8000))));
@@ -22,7 +22,13 @@ ipcMain.handle('read', async (_, p) => {
   try { return (await fs.readFile(full(p), 'utf8')).slice(0, 12000); } catch (e) { return e.message; }
 });
 ipcMain.handle('write', async (_, p, text) => {
-  if (!await ok('O Jarvis quer gravar ' + full(p), text)) return NO;
+  // nunca se aprova texto que não se vê: se for longo, abre-se por inteiro no editor de texto
+  if (text.length > 2800 || text.split('\n').length > 30) {
+    const preview = path.join(await fs.mkdtemp(path.join(app.getPath('temp'), 'jarvis-')), 'rever.txt');
+    await fs.writeFile(preview, text);
+    if (await shell.openPath(preview)) return 'Não consegui mostrar o conteúdo; nada foi gravado.';
+    if (!await ok('O Jarvis quer gravar ' + full(p), 'O conteúdo completo foi aberto no editor de texto. Revê-o antes de permitir.')) return NO;
+  } else if (!await ok('O Jarvis quer gravar ' + full(p), text)) return NO;
   try { await fs.writeFile(full(p), text); return 'Gravado em ' + full(p); } catch (e) { return e.message; }
 });
 ipcMain.handle('screen', async () => {
@@ -32,6 +38,8 @@ ipcMain.handle('screen', async () => {
   return s.thumbnail.resize({ width: Math.min(1600, width) }).toJPEG(80).toString('base64');
 });
 app.whenReady().then(() => {
+  // só a própria app pode usar microfone e câmara
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, det) => cb(['media', 'screen-wake-lock', 'clipboard-sanitized-write'].includes(perm) && det.requestingUrl.startsWith('file://')));
   // a NVIDIA não envia CORS: dentro da app acrescentamo-lo
   session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://integrate.api.nvidia.com/*'] }, (d, cb) => {
     const h = Object.fromEntries(Object.entries(d.responseHeaders).filter(([k]) => !/^access-control-/i.test(k)));

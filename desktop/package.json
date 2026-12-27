@@ -1,4 +1,4 @@
-{"name":"jarvis","version":"4.0.0","description":"Assistente pessoal JARVIS","author":"Arão Lende","main":"main.js",
+{"name":"jarvis","version":"5.0.0","description":"Assistente pessoal JARVIS","author":"Arão Lende","main":"main.js",
 "scripts":{"build":"electron-builder --win nsis --publish never"},
 "devDependencies":{"electron":"45.8.2","electron-builder":"26.18.0"},
 "build":{"appId":"ao.araolende.jarvis","productName":"Jarvis","files":["main.js","preload.js","app/**"],"win":{"icon":"app/icon-512.png"},"nsis":{"artifactName":"Jarvis-Windows.exe"}}}

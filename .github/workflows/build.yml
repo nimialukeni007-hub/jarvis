@@ -1,0 +1,52 @@
+name: Construir APK e Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: |
+          cd android-app
+          mkdir -p www && cp ../index.html ../manifest.json ../icon-*.png www/
+          npm install
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          for P in RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
+            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
+          done
+          npx cap sync android
+          cd android && ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Jarvis-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: Jarvis-Android.apk }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - shell: bash
+        run: |
+          cd desktop
+          mkdir -p app && cp ../index.html ../manifest.json ../icon-*.png app/
+          npm install
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: desktop/dist/Jarvis-Windows.exe }
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v4.0.${{ github.run_number }}" Jarvis-Android.apk Jarvis-Windows.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Jarvis v4.0.${{ github.run_number }}" --notes "APK para Android e instalador para Windows."

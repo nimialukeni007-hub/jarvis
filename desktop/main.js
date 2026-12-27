@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, screen, session, globalShortcut } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs/promises');
 const path = require('path');
@@ -37,6 +37,21 @@ ipcMain.handle('screen', async () => {
   const [s] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
   return s.thumbnail.resize({ width: Math.min(1600, width) }).toJPEG(80).toString('base64');
 });
+let agent=false;
+const PS=`Add-Type -AssemblyName System.Windows.Forms;Add-Type 'using System;using System.Runtime.InteropServices;public class U{[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,int d,int e);}';[void][U]::SetProcessDPIAware();$a=$env:JV|ConvertFrom-Json
+if($null -ne $a.x){$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;$p=[System.Windows.Forms.Cursor]::Position;$x=$a.x*$b.Width/1000;$y=$a.y*$b.Height/1000;1..25|%{[void][U]::SetCursorPos($p.X+($x-$p.X)*$_/25,$p.Y+($y-$p.Y)*$_/25);Start-Sleep -m 12}}
+function c($d,$u){[U]::mouse_event($d,0,0,0,0);[U]::mouse_event($u,0,0,0,0)}
+switch($a.a){'click'{c 2 4}'double'{c 2 4;c 2 4}'right'{c 8 16}'scroll'{[U]::mouse_event(2048,0,0,$(if($a.text -eq 'up'){480}else{-480}),0)}'type'{Set-Clipboard -Value $a.text;[System.Windows.Forms.SendKeys]::SendWait('^v')}'key'{[System.Windows.Forms.SendKeys]::SendWait($a.k)}}`;
+const KEYS={enter:'{ENTER}',tab:'{TAB}',esc:'{ESC}',backspace:'{BACKSPACE}',up:'{UP}',down:'{DOWN}','ctrl+l':'^l','ctrl+t':'^t','ctrl+w':'^w','ctrl+a':'^a','alt+tab':'%{TAB}'};
+const ps=(cmd,env)=>new Promise(r=>execFile('powershell.exe',['-NoProfile','-STA','-Command',cmd],{env:{...process.env,...env},timeout:20000},(e,o,err)=>r(e?String(err||e.message).slice(0,300):'ok')));
+ipcMain.handle('agent-start',async(_,task)=>{if(!await ok('O Jarvis quer controlar o rato e o teclado (Ctrl+Shift+X para parar)',String(task)))return false;agent=true;globalShortcut.register('Control+Shift+X',()=>{agent=false});win.minimize();return true});
+ipcMain.handle('agent-end',()=>{agent=false;globalShortcut.unregisterAll();win.restore()});
+ipcMain.handle('agent-shot',async()=>{if(!agent)return null;const[s]=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:1400,height:900}});return s.thumbnail.toJPEG(75).toString('base64')});
+ipcMain.handle('agent-act',async(_,a)=>{if(!agent)return 'parado';
+  if(a.risky&&!await ok('Ação sensível. Permitir?',JSON.stringify(a)))return NO;
+  if(a.a==='open'){if(/^https:\/\//i.test(a.text))await shell.openExternal(a.text);else if(a.text==='chrome')return ps('Start-Process chrome');else return 'só https ou chrome';return 'ok'}
+  if(a.a==='key'&&!KEYS[a.text])return 'tecla não permitida';
+  return ps(PS,{JV:JSON.stringify({...a,k:KEYS[a.text]})})});
 app.whenReady().then(() => {
   // só a própria app pode usar microfone e câmara
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, det) => cb(['media', 'screen-wake-lock', 'clipboard-sanitized-write'].includes(perm) && det.requestingUrl.startsWith('file://')));

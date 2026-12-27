@@ -616,6 +616,7 @@ function openSettings(msg){loadVoices();const vs=voices.filter(v=>/^(pt|en)/i.te
  <label>Modelo</label><select id="sModel"></select>
  <div class="acts" style="margin-top:8px"><button class="btn g" id="sLoad" type="button">Carregar modelos</button><button class="btn" id="sConn" type="button">Testar ligação</button><button class="btn g" id="sAll" type="button">Testar todos</button></div>
  <p class="small" id="sOut" style="white-space:pre-line"></p>
+${window.jarvisPC?'<button class="btn g" id="sUpd" type="button">Procurar atualizações</button>':''}
 <label>Chave do Gemini (voz natural e controlo do PC)</label><input type="password" id="sGem" value="${esc(cfg.gemKey||'')}" autocapitalize="off">
  <label>Gmail e agenda: endereço do script</label><input type="text" id="sGu" value="${esc(cfg.gUrl)}" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label>Código secreto</label><input type="password" id="sGt" value="${esc(cfg.gToken)}">
  <label>O teu nome</label><input type="text" id="sUser" value="${esc(cfg.user)}">
@@ -637,6 +638,7 @@ function openSettings(msg){loadVoices();const vs=voices.filter(v=>/^(pt|en)/i.te
  const rd=()=>{const found={groq:'',nvidia:''};['groq','nvidia'].forEach(f=>{const v=$('#k'+f).value.trim();if(v)found[keyProvider(v)||f]=v});cfg.keys=found;$('#kgroq').value=found.groq;$('#knvidia').value=found.nvidia;
   cfg.provider=$('#sProv').value;Object.assign(cfg.models,dr);cfg.nvBase=$('#sBase').value.trim()||'https://integrate.api.nvidia.com/v1';
   cfg.gemKey=$('#sGem').value.trim();gemList=null;cfg.gUrl=$('#sGu').value.trim();cfg.gToken=$('#sGt').value.trim();cfg.user=$('#sUser').value.trim()||'Arão';cfg.wake=$('#sWake').value.trim()||'jarvis';cfg.lang=$('#sLang').value;cfg.voice=$('#sVoice').value;cfg.pitch=+$('#sPitch').value;cfg.rate=+$('#sRate').value;cfg.convo=$('#sConvo').checked;cfg.fallback=$('#sFb').checked;cfg.speak=$('#sSpeak').checked;cfg.listen=$('#sListen').checked;saveCfg()};
+ if($('#sUpd'))$('#sUpd').onclick=()=>window.jarvisPC.update();
  $('#sSave').onclick=()=>{rd();closeModal();stopRec();paint();updateListening();toast('Guardado.')};
  $('#sTest').onclick=()=>{rd();stopSpeaking();const s=cfg.speak;cfg.speak=true;sayChunk('Olá '+cfg.user+'. Todos os sistemas estão operacionais.');cfg.speak=s};
  $('#sClear').onclick=()=>{hist=[];saveHist();log.innerHTML='';closeModal();toast('Conversa apagada. A memória mantém-se.')};

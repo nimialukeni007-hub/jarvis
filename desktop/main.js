@@ -43,7 +43,7 @@ if($null -ne $a.x){$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;$p=[Sy
 function c($d,$u){[U]::mouse_event($d,0,0,0,0);[U]::mouse_event($u,0,0,0,0)}
 switch($a.a){'click'{c 2 4}'double'{c 2 4;c 2 4}'right'{c 8 16}'scroll'{[U]::mouse_event(2048,0,0,$(if($a.text -eq 'up'){480}else{-480}),0)}'type'{Set-Clipboard -Value $a.text;[System.Windows.Forms.SendKeys]::SendWait('^v')}'key'{[System.Windows.Forms.SendKeys]::SendWait($a.k)}}`;
 const KEYS={enter:'{ENTER}',tab:'{TAB}',esc:'{ESC}',backspace:'{BACKSPACE}',up:'{UP}',down:'{DOWN}','ctrl+l':'^l','ctrl+t':'^t','ctrl+w':'^w','ctrl+a':'^a','alt+tab':'%{TAB}'};
-const ps=(cmd,env)=>new Promise(r=>execFile('powershell.exe',['-NoProfile','-STA','-Command',cmd],{env:{...process.env,...env},timeout:20000},(e,o,err)=>r(e?String(err||e.message).slice(0,300):'ok')));
+const ps=(cmd,env)=>new Promise(r=>execFile('powershell.exe',['-NoProfile','-STA','-EncodedCommand',Buffer.from("$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';"+cmd,'utf16le').toString('base64')],{env:{...process.env,...env},timeout:20000},(e,o,err)=>r(e?String(err||e.message).slice(0,300):'ok')));
 ipcMain.handle('agent-start',async(_,task)=>{if(!await ok('O Jarvis quer controlar o rato e o teclado (Ctrl+Shift+X para parar)',String(task)))return false;agent=true;globalShortcut.register('Control+Shift+X',()=>{agent=false});win.minimize();return true});
 ipcMain.handle('agent-end',()=>{agent=false;globalShortcut.unregisterAll();win.restore()});
 ipcMain.handle('agent-shot',async()=>{if(!agent)return null;const[s]=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:1400,height:900}});return s.thumbnail.toJPEG(75).toString('base64')});

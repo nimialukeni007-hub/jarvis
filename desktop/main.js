@@ -52,7 +52,22 @@ ipcMain.handle('agent-act',async(_,a)=>{if(!agent)return 'parado';
   if(a.a==='open'){if(/^https:\/\//i.test(a.text))await shell.openExternal(a.text);else if(a.text==='chrome')return ps('Start-Process chrome');else return 'só https ou chrome';return 'ok'}
   if(a.a==='key'&&!KEYS[a.text])return 'tecla não permitida';
   return ps(PS,{JV:JSON.stringify({...a,k:KEYS[a.text]})})});
+async function update(manual){
+  const say=m=>manual?dialog.showMessageBox(win,{message:m}):null;
+  try{
+    const r=await fetch('https://api.github.com/repos/nimialukeni007-hub/jarvis/releases/latest');if(!r.ok)throw new Error('GitHub '+r.status);
+    const j=await r.json(),v=j.tag_name.slice(1),f=j.assets.find(a=>a.name==='Jarvis-Windows.exe');
+    if(!f||v.localeCompare(app.getVersion(),undefined,{numeric:true})<=0)return say('Já tens a versão mais recente ('+app.getVersion()+').');
+    const q=await dialog.showMessageBox(win,{message:'Há uma atualização ('+v+'). Atualizar agora?',buttons:['Depois','Atualizar'],defaultId:1,cancelId:0});
+    if(q.response!==1)return;
+    const d=await fetch(f.browser_download_url);if(!d.ok)throw new Error('download '+d.status);
+    const exe=path.join(app.getPath('temp'),'Jarvis-'+v+'.exe');await fs.writeFile(exe,Buffer.from(await d.arrayBuffer()));
+    const err=await shell.openPath(exe);if(err)throw new Error(err);app.quit();
+  }catch(e){return say('Não consegui atualizar: '+e.message)}
+}
+ipcMain.handle('update',()=>update(true));
 app.whenReady().then(() => {
+  setTimeout(()=>update(false),5000);
   // só a própria app pode usar microfone e câmara
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, det) => cb(['media', 'screen-wake-lock', 'clipboard-sanitized-write'].includes(perm) && det.requestingUrl.startsWith('file://')));
   // a NVIDIA não envia CORS: dentro da app acrescentamo-lo

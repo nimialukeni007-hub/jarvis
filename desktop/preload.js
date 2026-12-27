@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('jarvisPC', {
   read: p => ipcRenderer.invoke('read', p),
   write: (p, t) => ipcRenderer.invoke('write', p, t),
   screen: () => ipcRenderer.invoke('screen'),
+  update: () => ipcRenderer.invoke('update'),
   start: t => ipcRenderer.invoke('agent-start', t),
   end: () => ipcRenderer.invoke('agent-end'),
   shot: () => ipcRenderer.invoke('agent-shot'),

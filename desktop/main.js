@@ -5,9 +5,11 @@ const path = require('path');
 let win;
 const home = app.getPath('home');
 const full = p => path.resolve(home, p);
+const crypto = require('crypto');
 // Toda a ação no computador é confirmada pelo utilizador numa janela do sistema.
 async function ok(title, detail) {
-  const r = await dialog.showMessageBox(win, { type: 'warning', message: title, detail: detail.slice(0, 3000), buttons: ['Cancelar', 'Permitir'], defaultId: 0, cancelId: 0 });
+  const opts = { type: 'warning', title: 'Jarvis', message: title, detail: detail.slice(0, 3000), buttons: ['Cancelar', 'Permitir'], defaultId: 0, cancelId: 0 };
+  const r = await (win.isMinimized() ? dialog.showMessageBox(opts) : dialog.showMessageBox(win, opts));
   return r.response === 1;
 }
 const NO = 'O utilizador cancelou.';
@@ -44,11 +46,20 @@ function c($d,$u){[U]::mouse_event($d,0,0,0,0);[U]::mouse_event($u,0,0,0,0)}
 switch($a.a){'click'{c 2 4}'double'{c 2 4;c 2 4}'right'{c 8 16}'scroll'{[U]::mouse_event(2048,0,0,$(if($a.text -eq 'up'){480}else{-480}),0)}'type'{Set-Clipboard -Value $a.text;[System.Windows.Forms.SendKeys]::SendWait('^v')}'key'{[System.Windows.Forms.SendKeys]::SendWait($a.k)}}`;
 const KEYS={enter:'{ENTER}',tab:'{TAB}',esc:'{ESC}',backspace:'{BACKSPACE}',up:'{UP}',down:'{DOWN}','ctrl+l':'^l','ctrl+t':'^t','ctrl+w':'^w','ctrl+a':'^a','alt+tab':'%{TAB}'};
 const ps=(cmd,env)=>new Promise(r=>execFile('powershell.exe',['-NoProfile','-STA','-EncodedCommand',Buffer.from("$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';"+cmd,'utf16le').toString('base64')],{env:{...process.env,...env},timeout:20000},(e,o,err)=>r(e?String(err||e.message).slice(0,300):'ok')));
-ipcMain.handle('agent-start',async(_,task)=>{if(!await ok('O Jarvis quer controlar o rato e o teclado (Ctrl+Shift+X para parar)',String(task)))return false;agent=true;globalShortcut.register('Control+Shift+X',()=>{agent=false});win.minimize();return true});
+ipcMain.handle('agent-start',async(_,task)=>{task=String(task);if(task.length>2800)return false;
+  if(!await ok('O Jarvis quer controlar o rato e o teclado (Ctrl+Shift+X para parar)',task+'\n\nImagens do teu ecrã serão enviadas à IA.'))return false;
+  // sem tecla de emergência não há controlo
+  if(!globalShortcut.register('Control+Shift+X',()=>{agent=false}))return false;agent=true;win.minimize();return true});
 ipcMain.handle('agent-end',()=>{agent=false;globalShortcut.unregisterAll();win.restore()});
 ipcMain.handle('agent-shot',async()=>{if(!agent)return null;const[s]=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:1400,height:900}});return s.thumbnail.toJPEG(75).toString('base64')});
 ipcMain.handle('agent-act',async(_,a)=>{if(!agent)return 'parado';
-  if(a.risky&&!await ok('Ação sensível. Permitir?',JSON.stringify(a)))return NO;
+  // quem decide o que precisa de autorização é a app, não a IA: o que está no ecrã pode tentar enganá-la
+  if(!a||!['click','double','right','type','key','scroll','open'].includes(a.a))return 'ação não permitida';
+  const text=String(a.text??''),num=v=>v==null?null:Math.max(0,Math.min(1000,Number(v)||0));
+  a={a:a.a,text,x:num(a.x),y:num(a.y),risky:!!a.risky};
+  if(a.a==='type'&&(text.length>500||/[\r\n]/.test(text)))return 'texto demasiado longo ou com várias linhas';
+  if((a.risky||a.a==='type'||a.a==='open')&&!await ok('Permitir esta ação?',({type:'Escrever: ',open:'Abrir: '}[a.a]||a.a+' ')+text))return NO;
+  if(!agent)return 'parado';
   if(a.a==='open'){if(/^https:\/\//i.test(a.text))await shell.openExternal(a.text);else if(a.text==='chrome')return ps('Start-Process chrome');else return 'só https ou chrome';return 'ok'}
   if(a.a==='key'&&!KEYS[a.text])return 'tecla não permitida';
   return ps(PS,{JV:JSON.stringify({...a,k:KEYS[a.text]})})});
@@ -61,7 +72,9 @@ async function update(manual){
     const q=await dialog.showMessageBox(win,{message:'Há uma atualização ('+v+'). Atualizar agora?',buttons:['Depois','Atualizar'],defaultId:1,cancelId:0});
     if(q.response!==1)return;
     const d=await fetch(f.browser_download_url);if(!d.ok)throw new Error('download '+d.status);
-    const exe=path.join(app.getPath('temp'),'Jarvis-'+v+'.exe');await fs.writeFile(exe,Buffer.from(await d.arrayBuffer()));
+    const bin=Buffer.from(await d.arrayBuffer());
+    if(f.digest!=='sha256:'+crypto.createHash('sha256').update(bin).digest('hex'))throw new Error('o ficheiro não passou na verificação');
+    const exe=path.join(await fs.mkdtemp(path.join(app.getPath('temp'),'jarvis-up-')),'Jarvis-'+v+'.exe');await fs.writeFile(exe,bin);
     const err=await shell.openPath(exe);if(err)throw new Error(err);app.quit();
   }catch(e){return say('Não consegui atualizar: '+e.message)}
 }

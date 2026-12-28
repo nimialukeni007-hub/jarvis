@@ -525,7 +525,8 @@ function friendly(m,p){const n=(PROV[p]||{}).short||'o serviço';
  return n+': '+m}
 function shortErr(m){if(/api key|authentication|unauthorized/i.test(m))return 'A chave parece inválida.';if(/quota|rate|429/i.test(m))return 'Atingi o limite. Tenta daqui a pouco.';if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Verifica a ligação.';return 'Vê o erro no ecrã.'}
 function providerOrder(only){if(only)return cfg.keys[only]?[only]:[];const first=cfg.provider;const l=cfg.fallback?[first,first==='groq'?'nvidia':'groq']:[first];const r=l.filter(p=>cfg.keys[p]);return r.length?r:['groq','nvidia'].filter(p=>cfg.keys[p])}
-function modelsFor(p,vision){if(vision)return PROV[p].vision;return[...new Set([cfg.models[p],...PROV[p].list].filter(Boolean))].slice(0,6)}
+const listOf=p=>cfg.good&&cfg.good[p]&&cfg.good[p].length?cfg.good[p]:PROV[p].list;
+function modelsFor(p,vision){if(vision)return PROV[p].vision;return[...new Set([cfg.models[p],...listOf(p)].filter(Boolean))].slice(0,6)}
 async function llmText(prompt,only,model,imgs=[]){let last;
  for(const p of providerOrder(only)){for(const m of model?[model]:modelsFor(p,imgs.length>0)){try{let t='';for await(const ev of chat(p,m,{system:'És um assistente conciso.',turns:[],cur:{text:prompt,imgs,pdfs:[]}},AbortSignal.timeout(30000),{tools:false}))if(ev.t==='text')t+=ev.v;t=noThink(t).trim();if(t)return{text:t,p,m};last=new Error('resposta vazia')}catch(e){last=e;const k=classify(e,e.message);if(k==='auth'||k==='other')break}}}
  throw last||new Error('Falta a chave.')}
@@ -615,7 +616,7 @@ function openSettings(msg){loadVoices();const vs=voices.filter(v=>/^(pt|en)/i.te
  <label>Endereço da NVIDIA (ou do teu worker)</label><input type="text" id="sBase" value="${esc(cfg.nvBase)}" autocapitalize="off">
  <label>Usar primeiro</label><select id="sProv"><option value="groq">Groq</option><option value="nvidia">NVIDIA</option></select>
  <label>Modelo</label><select id="sModel"></select>
- <div class="acts" style="margin-top:8px"><button class="btn g" id="sLoad" type="button">Carregar modelos</button><button class="btn" id="sConn" type="button">Testar ligação</button><button class="btn g" id="sAll" type="button">Testar todos</button></div>
+ <div class="acts" style="margin-top:8px"><button class="btn g" id="sLoad" type="button">Carregar modelos</button><button class="btn" id="sConn" type="button">Testar ligação</button><button class="btn g" id="sAll" type="button">Só os que funcionam</button></div>
  <p class="small" id="sOut" style="white-space:pre-line"></p>
 ${window.jarvisPC?'<button class="btn g" id="sUpd" type="button">Procurar atualizações</button>':''}
 <label>Chave do Gemini (opcional, só para a voz natural)</label><input type="password" id="sGem" value="${esc(cfg.gemKey||'')}" autocapitalize="off">
@@ -633,7 +634,7 @@ ${window.jarvisPC?'<button class="btn g" id="sUpd" type="button">Procurar atuali
  <div class="acts"><button class="btn" id="sSave" type="button">Guardar</button><button class="btn g" id="sTest" type="button">Testar voz</button><button class="btn g" id="sClear" type="button">Apagar conversa</button></div>
  <p class="small">As chaves nunca vão para o GitHub: ficam só neste navegador. Usa chaves só para esta app.</p>`);
  $('#sProv').value=cfg.provider;$('#sLang').value=cfg.lang;
- const fill=()=>{const p=$('#sProv').value,l=modelCache[p]||PROV[p].list;$('#sModel').innerHTML=[...new Set([dr[p],...l])].filter(Boolean).map(m=>`<option>${esc(m)}</option>`).join('');$('#sModel').value=dr[p]};
+ const fill=()=>{const p=$('#sProv').value,l=cfg.good&&cfg.good[p]?listOf(p):modelCache[p]||PROV[p].list;$('#sModel').innerHTML=[...new Set([dr[p],...l])].filter(Boolean).map(m=>`<option>${esc(m)}</option>`).join('');$('#sModel').value=dr[p]};
  $('#sProv').onchange=fill;$('#sModel').onchange=()=>{dr[$('#sProv').value]=$('#sModel').value};fill();
  /* reconhece a chave pelo prefixo, mesmo colada no campo errado */
  const rd=()=>{const found={groq:'',nvidia:''};['groq','nvidia'].forEach(f=>{const v=$('#k'+f).value.trim();if(v)found[keyProvider(v)||f]=v});cfg.keys=found;$('#kgroq').value=found.groq;$('#knvidia').value=found.nvidia;
@@ -645,7 +646,16 @@ ${window.jarvisPC?'<button class="btn g" id="sUpd" type="button">Procurar atuali
  $('#sClear').onclick=()=>{hist=[];saveHist();log.innerHTML='';closeModal();toast('Conversa apagada. A memória mantém-se.')};
  $('#sLoad').onclick=async()=>{rd();const p=cfg.provider;if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}try{toast('A carregar modelos…');const l=await loadModels(p);if(!l.length)throw new Error('Lista vazia');modelCache[p]=l;fill();toast(l.length+' modelos carregados.',3500)}catch(e){toast(friendly(e.message||String(e),p),4500)}};
  $('#sConn').onclick=async()=>{rd();const p=cfg.provider;if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}toast('A testar…',8000);try{const r=await llmText('Responde só com a palavra OK.',p);toast('✓ Ligado: '+PROV[r.p].short+' · '+r.m,4000)}catch(e){toast(friendly(e.message||String(e),p),5500)}};
- $('#sAll').onclick=async()=>{rd();const p=cfg.provider,out=$('#sOut');if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}out.textContent='';for(const m of PROV[p].list){if(!out.isConnected)return;let line;try{await llmText('Responde só com OK.',p,m);line='OK  '+m}catch(e){line='Falhou  '+m+' · '+String(e.message).slice(0,70)}out.textContent+=line+'\n'}out.textContent+='Teste terminado.'}}
+ /* testa com a chave do utilizador e fica só com os modelos que respondem (até 10) */
+ $('#sAll').onclick=async()=>{rd();const p=cfg.provider,out=$('#sOut'),btn=$('#sAll');if(!cfg.keys[p]){toast('Cola primeiro a chave.');return}btn.disabled=true;out.textContent='A procurar modelos…';
+  let extra=[];try{extra=await loadModels(p)}catch(e){}
+  const all=[...new Set([...PROV[p].list,...extra])].filter(m=>!/starcoder|gliner|calibration|decider|decision|cosmos|retriever/i.test(m)),good=[];let limited=0;out.textContent='';
+  for(const m of all){if(!out.isConnected||good.length>=10||limited>=3)break;let line;
+   try{await llmText('Responde só com OK.',p,m);good.push(m);limited=0;line='OK  '+m}catch(e){const busyNow=e.status===429;limited=busyNow?limited+1:0;line=(busyNow?'Por verificar (limite)  ':'Falhou  ')+m}
+   out.textContent+=line+'\n';await new Promise(r=>setTimeout(r,1500))}
+  btn.disabled=false;
+  if(good.length){cfg.good={...cfg.good,[p]:good};if(!good.includes(cfg.models[p]))cfg.models[p]=dr[p]=good[0];saveCfg();if(out.isConnected)fill()}
+  out.textContent+=good.length+' modelos a funcionar'+(good.length?' e guardados.':'. Confirma a chave e a ligação.')+(limited>=3?' Parei no limite do serviço; tenta daqui a uns minutos.':'')}}
 
 function openMemory(){const items=mem.facts.map((f,i)=>`<div class="mi"><span>${esc(f.t)}</span><button data-i="${i}" aria-label="Apagar">×</button></div>`).join('')||'<p>Ainda sem memórias. Vou aprendendo contigo.</p>';
  modal(`<h2>MEMÓRIA</h2><p>O que o Jarvis sabe sobre ti (${mem.facts.length}). Ele acrescenta sozinho enquanto conversam.</p><div id="memlist">${items}</div>

@@ -297,6 +297,7 @@ let ttsGen=0,spoken='';
 function sayChunk(txt){txt=txt.trim();if(!/[\p{L}\p{N}]/u.test(txt)||!cfg.speak||!synth)return;
  const parts=(txt.match(/[^.!?…\n]+[.!?…]*/g)||[txt]).flatMap(x=>{const out=[];let s=x.trim();while(s.length>200){let i=s.lastIndexOf(', ',190);if(i<60)i=s.lastIndexOf(' ',190);if(i<1)i=190;out.push(s.slice(0,i+1));s=s.slice(i+1)}out.push(s);return out}).filter(x=>/[\p{L}\p{N}]/u.test(x));
  const gen=ttsGen;
+ if(!voiceWarned&&!cfg.gemKey&&voices.length&&!voices.some(v=>/^pt/i.test(v.lang))){voiceWarned=true;toast('Não há voz em português neste aparelho. Instala-a nas definições do sistema.',6000)}
  for(let i=0;i<parts.length-1;){if((parts[i]+' '+parts[i+1]).length<=200)parts.splice(i,2,parts[i].trim()+' '+parts[i+1].trim());else i++}
  for(const p of parts){const u=new SpeechSynthesisUtterance(p);const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}else u.lang=cfg.lang;
   // entoação ligeiramente diferente em perguntas e exclamações
@@ -308,7 +309,8 @@ function sayChunk(txt){txt=txt.trim();if(!/[\p{L}\p{N}]/u.test(txt)||!cfg.speak|
 function speechIdle(){if(!streamDone)return;if(!busy)setState(cfg.listen&&SR?'idle':'sleep');setTimeout(()=>{spoken=''},1500);setTimeout(updateListening,200)}
 function stopSpeaking(){ttsGen++;try{synth&&synth.cancel()}catch(e){}ttsPending=0}
 let spokenIdx=0;
-function feedSpeech(full,final){const t=speechText(full);let rest=t.slice(spokenIdx);if(!rest)return;let cut=-1;if(final)cut=rest.length;else{const re=/[.!?…\n](?=\s|$)/g;let m;while((m=re.exec(rest)))cut=m.index+1;if(cut<25&&cut!==-1&&rest.length<120)cut=-1}
+let gemOff=0,voiceWarned=false;
+function feedSpeech(full,final){if(!final&&cfg.gemKey&&Date.now()>gemOff)return;const t=speechText(full);let rest=t.slice(spokenIdx);if(!rest)return;let cut=-1;if(final)cut=rest.length;else{const re=/[.!?…\n](?=\s|$)/g;let m;while((m=re.exec(rest)))cut=m.index+1;if(cut<25&&cut!==-1&&rest.length<120)cut=-1}
  if(cut>0){const chunk=rest.slice(0,cut);spokenIdx+=cut;sayChunk(chunk)}}
 
 /* ---------- escuta ---------- */
@@ -404,8 +406,9 @@ let agentOn=false;const GEM='https://generativelanguage.googleapis.com/v1beta/';
 async function gem(tts,body,signal){if(!signal)signal=AbortSignal.timeout(20000);const h={'content-type':'application/json','x-goog-api-key':cfg.gemKey};
  if(!gemList){const r=await fetch(GEM+'models?pageSize=200',{headers:h,signal});if(!r.ok)throw await httpErr(r);gemList=(await r.json()).models.map(m=>m.name)}
  const re=tts?/gemini-[\d.]+-flash(-preview)?-tts/:/models\/gemini-[\d.]+-flash$/;
- const m=gemList.filter(n=>re.test(n)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0];if(!m)throw new Error('modelo Gemini não encontrado');
- const r=await fetch(GEM+m+':generateContent',{method:'POST',headers:h,signal,body:JSON.stringify(body)});if(!r.ok)throw await httpErr(r);return(await r.json()).candidates[0].content.parts[0]}
+ const ms=gemList.filter(n=>re.test(n)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true})).slice(0,tts?2:1);let err=new Error('modelo Gemini não encontrado');
+ for(const m of ms){const r=await fetch(GEM+m+':generateContent',{method:'POST',headers:h,signal,body:JSON.stringify(body)});if(r.ok)return(await r.json()).candidates[0].content.parts[0];err=await httpErr(r);if(r.status!==429&&r.status!==404)break}
+ throw err}
 async function useComputer(task){
  if(!providerOrder().length)return 'Falta a chave da NVIDIA ou da Groq nas definições.';
  if(!await window.jarvisPC.start(task))return 'O utilizador cancelou.';agentOn=true;const done=[],sig=abortCtl&&abortCtl.signal;
@@ -418,12 +421,12 @@ async function useComputer(task){
   return 'Parei ao fim de 25 passos.'}
  catch(e){return 'Falhou: '+e.message}finally{agentOn=false;window.jarvisPC.end()}}
 if(synth){const sys=synth.speak.bind(synth),stopSys=synth.cancel.bind(synth);let q=[],t,gen=0,ac,src,chain=Promise.resolve();
- synth.speak=u=>{if(!cfg.gemKey||!u.text.trim())return sys(u);q.push(u);clearTimeout(t);t=setTimeout(()=>{const list=q,g=gen;q=[];chain=chain.then(async()=>{if(g!==gen)return;try{
-   const p=await gem(true,{contents:[{parts:[{text:'Diz de forma natural e calorosa, em português europeu: '+list.map(x=>x.text).join(' ')}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}}},AbortSignal.timeout(20000));
+ synth.speak=u=>{if(!cfg.gemKey||Date.now()<gemOff||!u.text.trim())return sys(u);q.push(u);clearTimeout(t);t=setTimeout(()=>{const list=q,g=gen;q=[];chain=chain.then(async()=>{if(g!==gen)return;try{
+   const p=await gem(true,{contents:[{parts:[{text:'Diz de forma natural e calorosa, em português europeu: '+list.map(x=>x.text).join(' ')}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}}},AbortSignal.timeout(45000));
    if(g!==gen)return;const bin=atob(p.inlineData.data),pcm=new Int16Array(Uint8Array.from(bin,c=>c.charCodeAt(0)).buffer);ac=ac||new AudioContext();await ac.resume();
    const b=ac.createBuffer(1,pcm.length,24000);b.getChannelData(0).set(Float32Array.from(pcm,v=>v/32768));src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);
    list.forEach(x=>x.onstart&&x.onstart());await new Promise(r=>{src.onended=r;src.start()});list.forEach(x=>x.onend&&x.onend())}
-  catch(e){if(g===gen)list.forEach(sys)}})},900)};
+  catch(e){if(g===gen){gemOff=Date.now()+(e.status===429?600000:60000);toast(e.status===429?'Limite grátis da voz natural atingido. Uso a voz do aparelho.':'A voz natural falhou. Uso a voz do aparelho.',4000);list.forEach(sys)}}})},60)};
  synth.cancel=()=>{gen++;clearTimeout(t);q=[];chain=Promise.resolve();try{src&&src.stop()}catch(e){}stopSys()}}
 const TOOLS=[
  fn('enviar_whatsapp','Prepara uma mensagem de WhatsApp. O utilizador toca em enviar.',{para:{type:'string',description:'Nome de contacto guardado ou número com indicativo'},mensagem:S},['mensagem']),
@@ -640,7 +643,7 @@ function openSettings(msg){loadVoices();const vs=voices.filter(v=>/^(pt|en)/i.te
  <div class="acts" style="margin-top:8px"><button class="btn g" id="sLoad" type="button">Carregar modelos</button><button class="btn" id="sConn" type="button">Testar ligação</button><button class="btn g" id="sAll" type="button">Só os que funcionam</button></div>
  <p class="small" id="sOut" style="white-space:pre-line"></p>
 ${window.jarvisPC?'<button class="btn g" id="sUpd" type="button">Procurar atualizações</button>':''}
-<label>Chave do Gemini (opcional: voz natural; criar imagens exige faturação ativa)</label><input type="password" id="sGem" value="${esc(cfg.gemKey||'')}" autocapitalize="off">
+<label>Chave do Gemini (opcional: voz natural, grátis com limites; criar imagens exige faturação ativa)</label><input type="password" id="sGem" value="${esc(cfg.gemKey||'')}" autocapitalize="off">
  <label>Gmail e agenda: endereço do script</label><input type="text" id="sGu" value="${esc(cfg.gUrl)}" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><label>Código secreto</label><input type="password" id="sGt" value="${esc(cfg.gToken)}">
  <label>O teu nome</label><input type="text" id="sUser" value="${esc(cfg.user)}">
  <label>Palavra de ativação</label><input type="text" id="sWake" value="${esc(cfg.wake)}">

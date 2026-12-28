@@ -3,6 +3,7 @@ const { execFile } = require('child_process');
 const fs = require('fs/promises');
 const path = require('path');
 let win;
+require('./ide');
 const home = app.getPath('home');
 const full = p => path.resolve(home, p);
 const crypto = require('crypto');

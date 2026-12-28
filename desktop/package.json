@@ -7,6 +7,9 @@
  "scripts": {
   "build": "node -e \"const p=require('./package.json');p.version='5.0.'+(process.env.GITHUB_RUN_NUMBER||0);require('fs').writeFileSync('package.json',JSON.stringify(p))\" && electron-builder --win nsis --publish never"
  },
+ "dependencies": {
+  "codemirror": "5.65.18"
+ },
  "devDependencies": {
   "electron": "45.8.2",
   "electron-builder": "26.18.0"
@@ -17,6 +20,10 @@
   "files": [
    "main.js",
    "preload.js",
+   "ide.js",
+   "ide.html",
+   "ide-preload.js",
+   "node_modules/codemirror/**",
    "app/**"
   ],
   "win": {
